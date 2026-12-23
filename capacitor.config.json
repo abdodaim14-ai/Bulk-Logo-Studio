@@ -1,0 +1,8 @@
+{
+  "appId": "com.abdomaki.bulklogostudio",
+  "appName": "Bulk Logo Studio",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  }
+}
