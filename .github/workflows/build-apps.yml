@@ -21,7 +21,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -76,6 +75,8 @@ jobs:
         with:
           name: windows-exe
           path: dist/windows
+      - name: Rename Android package
+        run: cp dist/android/app-debug.apk dist/android/Bulk-Logo-Studio-Android.apk
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -83,7 +84,7 @@ jobs:
           name: Bulk Logo Studio v1.0.${{ github.run_number }}
           generate_release_notes: true
           files: |
-            dist/android/app-debug.apk
+            dist/android/Bulk-Logo-Studio-Android.apk
             dist/windows/*.exe
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
