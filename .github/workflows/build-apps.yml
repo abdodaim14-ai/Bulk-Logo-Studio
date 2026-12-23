@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: bulk-logo-studio-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   android:
     name: Build Android APK
