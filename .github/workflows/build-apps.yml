@@ -96,7 +96,7 @@ jobs:
       - name: Build Windows installer
         run: npm run build:desktop
       - name: Generate Windows update manifest
-        run: python scripts/create-electron-update-manifest.py --version "1.0.${GITHUB_RUN_NUMBER}"
+        run: python scripts/create-electron-update-manifest.py --version "1.0.${{ github.run_number }}"
       - uses: actions/upload-artifact@v4
         with:
           name: windows-exe
