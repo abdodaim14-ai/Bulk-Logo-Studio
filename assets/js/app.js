@@ -65,7 +65,7 @@ async function draw(){
   canvas.width=Math.max(1,Math.round(im.naturalWidth*scale));canvas.height=Math.max(1,Math.round(im.naturalHeight*scale));
   ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(im,0,0,canvas.width,canvas.height);
   if(s.logoURL){
-   const logo=await readLogo(),w=canvas.width*s.v.size/100,h=w*logo.naturalHeight/logo.naturalWidth;
+   const logo=await readLogo(),lw=logo.naturalWidth||logo.width,lh=logo.naturalHeight||logo.height,w=canvas.width*s.v.size/100,h=w*lh/lw;
    ctx.save();ctx.globalAlpha=s.v.opacity/100;ctx.translate(canvas.width*s.v.x/100,canvas.height*s.v.y/100);ctx.rotate(s.v.rotation*Math.PI/180);ctx.drawImage(logo,-w/2,-h/2,w,h);ctx.restore();
   }
   canvas.hidden=false;$("empty").hidden=true;$("tip").hidden=!s.logoURL;
@@ -133,9 +133,9 @@ canvas.onpointerdown=e=>{if(!s.logoURL)return;s.drag=true;canvas.setPointerCaptu
 canvas.onpointermove=e=>{if(!s.drag)return;const p=point(e);s.v.x=Math.max(0,Math.min(100,(p.x-s.offset.x)/canvas.width*100));s.v.y=Math.max(0,Math.min(100,(p.y-s.offset.y)/canvas.height*100));$("x").value=s.v.x;$("y").value=s.v.y;$("xOut").textContent=Math.round(s.v.x)+"%";$("yOut").textContent=Math.round(s.v.y)+"%";draw()};
 canvas.onpointerup=canvas.onpointercancel=()=>s.drag=false;
 async function make(item){
- const im=await load(item.url),logo=await readLogo(),c=document.createElement("canvas");
+ const im=await load(item.url),logo=await readLogo(),logoW=logo.naturalWidth||logo.width,logoH=logo.naturalHeight||logo.height,c=document.createElement("canvas");
  c.width=im.naturalWidth;c.height=im.naturalHeight;
- const g=c.getContext("2d"),w=c.width*s.v.size/100,h=w*logo.naturalHeight/logo.naturalWidth;
+ const g=c.getContext("2d"),w=c.width*s.v.size/100,h=w*logoH/logoW;
  g.drawImage(im,0,0);g.save();g.globalAlpha=s.v.opacity/100;g.translate(c.width*s.v.x/100,c.height*s.v.y/100);g.rotate(s.v.rotation*Math.PI/180);g.drawImage(logo,-w/2,-h/2,w,h);g.restore();
  const type=item.file.type==="image/jpeg"||item.file.type==="image/jpg"?"image/jpeg":item.file.type==="image/webp"?"image/webp":"image/png";
  const blob=await new Promise(resolve=>c.toBlob(resolve,type,.94));if(!blob)throw new Error("تعذر تصدير الصورة");
