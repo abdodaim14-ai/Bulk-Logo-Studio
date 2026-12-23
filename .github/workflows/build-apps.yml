@@ -8,10 +8,6 @@ on:
 permissions:
   contents: write
 
-concurrency:
-  group: build-apps-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
   android:
     name: Build Android APK
