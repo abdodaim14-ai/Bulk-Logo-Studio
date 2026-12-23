@@ -1,6 +1,40 @@
 (()=>{
 "use strict";
 const $=id=>document.getElementById(id);
+const APP_VERSION = "1.0.0";
+function setupAndroidUpdates(){
+ const cap=window.Capacitor;
+ if(!cap || typeof cap.isNativePlatform!=="function" || !cap.isNativePlatform())return;
+ const header=document.querySelector("header");
+ if(!header)return;
+ const panel=document.createElement("section");
+ panel.className="update-panel";
+ panel.innerHTML='<div class="update-copy"><b>تحديثات Bulk Logo Studio</b><span id="updateStatus">إصدارك الحالي '+APP_VERSION+' · بنفحص وجود تحديثات...</span></div><button type="button" id="checkUpdates">فحص التحديثات</button>';
+ header.insertAdjacentElement("afterend",panel);
+ const status=panel.querySelector("#updateStatus"),button=panel.querySelector("#checkUpdates");
+ let busy=false;
+ const compare=(a,b)=>{const x=String(a).replace(/^v/,"").split(".").map(Number),y=String(b).replace(/^v/,"").split(".").map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d}return 0};
+ async function check(){
+  if(busy)return;busy=true;button.disabled=true;button.textContent="جاري الفحص...";
+  try{
+   const response=await fetch("https://api.github.com/repos/abdodaim14-ai/Bulk-Logo-Studio/releases/latest",{cache:"no-store",headers:{Accept:"application/vnd.github+json"}});
+   if(!response.ok)throw new Error("Update server returned "+response.status);
+   const release=await response.json(),latest=String(release.tag_name||"").replace(/^v/,"");
+   if(!latest)throw new Error("Missing release version");
+   if(compare(latest,APP_VERSION)<=0){status.textContent="أنت تستخدم أحدث إصدار ("+APP_VERSION+").";button.textContent="فحص مرة أخرى";button.onclick=null;return}
+   const apk=(release.assets||[]).find(a=>a.name==="Bulk-Logo-Studio-Android.apk");
+   status.textContent="إصدار جديد متاح: "+latest+(release.name?" · "+release.name:"");
+   button.textContent="تحميل التحديث";
+   button.onclick=()=>{const url=apk?.browser_download_url||release.html_url;if(url)window.open(url,"_blank");};
+   panel.classList.add("update-available");
+   if(!apk)status.textContent+=" · افتح صفحة الإصدار لتنزيل APK.";
+  }catch(err){status.textContent="لم نتمكن من فحص التحديثات. تحقق من الإنترنت وحاول مرة أخرى.";button.textContent="إعادة المحاولة";console.warn("Update check failed",err)}
+  finally{busy=false;button.disabled=false}
+ }
+ button.addEventListener("click",check);
+ check();
+}
+
 const s={images:[],logo:null,logoURL:null,index:0,results:[],drag:false,offset:{x:0,y:0},v:{size:22,opacity:85,rotation:0,margin:3,x:97,y:97}};
 const canvas=$("preview"),ctx=canvas.getContext("2d");
 const extras=document.createElement("section");
@@ -166,5 +200,5 @@ $("download").onclick=async()=>{
  b.disabled=!s.results.length;b.textContent="↓　تنزيل كل الصور ZIP";
 };
 window.addEventListener("resize",draw);
-sync();summary();render();
+sync();summary();render();setupAndroidUpdates();
 })();
