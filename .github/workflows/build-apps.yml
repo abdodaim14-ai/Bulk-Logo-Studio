@@ -93,17 +93,16 @@ jobs:
         run: npm version 1.0.${{ github.run_number }} --no-git-tag-version --allow-same-version
       - name: Install dependencies
         run: npm install
-      - name: Build Windows installer and publish update metadata
+      - name: Build Windows installer
         run: npm run build:desktop
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Generate Windows update manifest
+        run: python scripts/create-electron-update-manifest.py --version "1.0.${GITHUB_RUN_NUMBER}"
       - uses: actions/upload-artifact@v4
         with:
           name: windows-exe
           path: |
             release/*.exe
             release/latest.yml
-            release/*.blockmap
           if-no-files-found: error
           retention-days: 30
 
@@ -138,6 +137,5 @@ jobs:
             dist/android/Bulk-Logo-Studio-Android.apk
             dist/windows/Bulk-Logo-Studio-Setup.exe
             dist/windows/latest.yml
-            dist/windows/*.blockmap
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
