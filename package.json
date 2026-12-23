@@ -11,7 +11,8 @@
   "dependencies": {
     "@capacitor/android": "^7.4.3",
     "@capacitor/core": "^7.4.3",
-    "jszip": "^3.10.1"
+    "jszip": "^3.10.1",
+    "electron-updater": "^6.6.2"
   },
   "devDependencies": {
     "@capacitor/cli": "^7.4.3",
@@ -41,6 +42,13 @@
       "allowToChangeInstallationDirectory": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "abdodaim14-ai",
+        "repo": "Bulk-Logo-Studio"
+      }
+    ]
   }
 }
