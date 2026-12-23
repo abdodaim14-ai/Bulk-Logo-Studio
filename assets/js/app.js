@@ -3,6 +3,42 @@
 const $=id=>document.getElementById(id);
 const s={images:[],logo:null,logoURL:null,index:0,results:[],drag:false,offset:{x:0,y:0},v:{size:22,opacity:85,rotation:0,margin:3,x:97,y:97}};
 const canvas=$("preview"),ctx=canvas.getContext("2d");
+const extras=document.createElement("section");
+extras.className="panel logo-tools";
+extras.innerHTML='<div class="panelhead"><div><label>إضافات احترافية</label><h3>تحسين الشعار والإعدادات</h3></div></div><label class="tool-toggle"><input id="removeBlack" type="checkbox"><span><b>إزالة الخلفية السوداء من الشعار</b><small>استخدمها فقط لو ملف PNG فيه مربع أسود فعليًا.</small></span></label><div class="control"><div><strong>قوة إزالة الأسود</strong><output id="blackToleranceOut">35</output></div><input id="blackTolerance" type="range" min="5" max="120" value="35"></div><div class="tool-actions"><button type="button" id="savePreset">حفظ إعداداتي</button><button type="button" id="resetPreset">استعادة الافتراضي</button></div><p class="note" id="logoDiagnostic">ارفع الشعار لفحص قناة الشفافية.</p>';
+document.querySelector(".uploads").insertAdjacentElement("afterend",extras);
+const toolStyle=document.createElement("style");
+toolStyle.textContent='.logo-tools{margin:14px 0}.tool-toggle{display:flex;gap:12px;align-items:center;padding:12px 0;cursor:pointer}.tool-toggle input{width:19px;height:19px;accent-color:#d6ad62}.tool-toggle span{display:grid;gap:3px}.tool-toggle b{font-size:11px}.tool-toggle small{font-size:9px;color:#9699a2}.tool-actions{display:flex;gap:8px;flex-wrap:wrap}.tool-actions button{background:#211e18;border:1px solid #705a37;color:#f0d49b;border-radius:8px;padding:9px 13px;font:700 10px Cairo,Tahoma,sans-serif}.logo-tools .control{max-width:560px}';
+document.head.append(toolStyle);
+function readLogo(){
+ if(!s.logoURL)return Promise.reject(new Error("لا يوجد شعار"));
+ return load(s.logoURL).then(im=>{
+  if(!$("removeBlack").checked)return im;
+  const c=document.createElement("canvas"),g=c.getContext("2d",{willReadFrequently:true});
+  c.width=im.naturalWidth;c.height=im.naturalHeight;g.drawImage(im,0,0);
+  const d=g.getImageData(0,0,c.width,c.height),px=d.data,t=Number($("blackTolerance").value);
+  for(let i=0;i<px.length;i+=4){
+   const brightness=Math.max(px[i],px[i+1],px[i+2]);
+   if(brightness<=t)px[i+3]=0;
+   else if(brightness<t+28)px[i+3]=Math.round(px[i+3]*(brightness-t)/28);
+  }
+  g.putImageData(d,0,0);return c;
+ });
+}
+function inspectLogo(im){
+ const c=document.createElement("canvas"),g=c.getContext("2d",{willReadFrequently:true});
+ c.width=Math.min(160,im.naturalWidth);c.height=Math.min(160,im.naturalHeight);
+ g.drawImage(im,0,0,c.width,c.height);const d=g.getImageData(0,0,c.width,c.height).data;
+ let transparent=0,total=d.length/4,darkCorners=0;
+ for(let i=3;i<d.length;i+=4)if(d[i]<250)transparent++;
+ const pts=[[0,0],[c.width-1,0],[0,c.height-1],[c.width-1,c.height-1]];
+ for(const [x,y] of pts){const i=(y*c.width+x)*4;if(d[i+3]>200&&Math.max(d[i],d[i+1],d[i+2])<45)darkCorners++}
+ const el=$("logoDiagnostic");
+ if(transparent>total*.01)el.textContent="تم الفحص: الشعار يحتوي على شفافية فعلية، وسيتم الحفاظ عليها.";
+ else if(darkCorners>=2)el.textContent="تنبيه: زوايا الشعار سوداء وغير شفافة. فعّل إزالة الخلفية السوداء لو المربع الأسود مش جزءًا من التصميم.";
+ else el.textContent="الملف لا يحتوي على مناطق شفافة واضحة. لو له خلفية غير مرغوبة، استخدم أداة إزالة الأسود أو ارفع PNG شفافًا.";
+}
+
 const keys=["size","opacity","rotation","margin","x","y"];
 const out={size:"sizeOut",opacity:"opacityOut",rotation:"rotationOut",margin:"marginOut",x:"xOut",y:"yOut"};
 const units=k=>k==="rotation"?"°":"%";
@@ -29,7 +65,7 @@ async function draw(){
   canvas.width=Math.max(1,Math.round(im.naturalWidth*scale));canvas.height=Math.max(1,Math.round(im.naturalHeight*scale));
   ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(im,0,0,canvas.width,canvas.height);
   if(s.logoURL){
-   const logo=await load(s.logoURL),w=canvas.width*s.v.size/100,h=w*logo.naturalHeight/logo.naturalWidth;
+   const logo=await readLogo(),w=canvas.width*s.v.size/100,h=w*logo.naturalHeight/logo.naturalWidth;
    ctx.save();ctx.globalAlpha=s.v.opacity/100;ctx.translate(canvas.width*s.v.x/100,canvas.height*s.v.y/100);ctx.rotate(s.v.rotation*Math.PI/180);ctx.drawImage(logo,-w/2,-h/2,w,h);ctx.restore();
   }
   canvas.hidden=false;$("empty").hidden=true;$("tip").hidden=!s.logoURL;
@@ -58,14 +94,20 @@ function setLogo(file){
  const ext=extOf(file.name),mime=(file.type||"").toLowerCase();
  if(!(mime.startsWith("image/")||supported.has(ext))){status("الملف المختار مش صورة معروفة. اختار PNG أو JPG أو WEBP.");return}
  const src=objectURL(file);
- load(src).then(()=>{
+ load(src).then(im=>{
   if(s.logoURL)URL.revokeObjectURL(s.logoURL);
-  s.logo=file;s.logoURL=src;summary();draw();status("تمت إضافة الشعار: "+file.name);
+  s.logo=file;s.logoURL=src;inspectLogo(im);summary();draw();status("تمت إضافة الشعار: "+file.name);
  }).catch(err=>{URL.revokeObjectURL(src);console.error(err);status("المتصفح مش قادر يقرأ الشعار. حوّله إلى PNG أو JPG أو WEBP وجرب تاني.")});
 }
 $("images").addEventListener("change",e=>{add(e.target.files);e.target.value=""});
 $("folder").addEventListener("change",e=>{add(e.target.files);e.target.value=""});
 $("logo").addEventListener("change",e=>{setLogo(e.target.files&&e.target.files[0]);e.target.value=""});
+$("removeBlack").addEventListener("change",()=>draw());
+$("blackTolerance").addEventListener("input",e=>{$("blackToleranceOut").textContent=e.target.value;draw()});
+$("savePreset").onclick=()=>{try{localStorage.setItem("bls-settings-v1",JSON.stringify(s.v));status("اتحفظت إعداداتك على الجهاز.");}catch(e){status("تعذر حفظ الإعدادات على هذا المتصفح.");}};
+$("resetPreset").onclick=()=>{s.v={size:22,opacity:85,rotation:0,margin:3,x:97,y:97};sync();document.querySelectorAll("[data-pos]").forEach(b=>b.classList.toggle("selected",b.dataset.pos==="bottom-right"));draw();status("رجعنا الإعدادات الافتراضية.");};
+try{const saved=localStorage.getItem("bls-settings-v1");if(saved){const v=JSON.parse(saved);keys.forEach(k=>{if(Number.isFinite(v[k]))s.v[k]=v[k]});sync();}}catch(e){}
+
 function drop(el,fn){
  el.addEventListener("dragover",e=>{e.preventDefault();el.classList.add("drag")});
  el.addEventListener("dragleave",()=>el.classList.remove("drag"));
@@ -91,7 +133,7 @@ canvas.onpointerdown=e=>{if(!s.logoURL)return;s.drag=true;canvas.setPointerCaptu
 canvas.onpointermove=e=>{if(!s.drag)return;const p=point(e);s.v.x=Math.max(0,Math.min(100,(p.x-s.offset.x)/canvas.width*100));s.v.y=Math.max(0,Math.min(100,(p.y-s.offset.y)/canvas.height*100));$("x").value=s.v.x;$("y").value=s.v.y;$("xOut").textContent=Math.round(s.v.x)+"%";$("yOut").textContent=Math.round(s.v.y)+"%";draw()};
 canvas.onpointerup=canvas.onpointercancel=()=>s.drag=false;
 async function make(item){
- const im=await load(item.url),logo=await load(s.logoURL),c=document.createElement("canvas");
+ const im=await load(item.url),logo=await readLogo(),c=document.createElement("canvas");
  c.width=im.naturalWidth;c.height=im.naturalHeight;
  const g=c.getContext("2d"),w=c.width*s.v.size/100,h=w*logo.naturalHeight/logo.naturalWidth;
  g.drawImage(im,0,0);g.save();g.globalAlpha=s.v.opacity/100;g.translate(c.width*s.v.x/100,c.height*s.v.y/100);g.rotate(s.v.rotation*Math.PI/180);g.drawImage(logo,-w/2,-h/2,w,h);g.restore();
