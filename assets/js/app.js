@@ -12,7 +12,7 @@ function setupAndroidUpdates(){
  panel.innerHTML='<div class="update-copy"><b>تحديثات Bulk Logo Studio</b><span id="updateStatus">إصدارك الحالي '+APP_VERSION+' · بنفحص وجود تحديثات...</span></div><button type="button" id="checkUpdates">فحص التحديثات</button>';
  header.insertAdjacentElement("afterend",panel);
  const status=panel.querySelector("#updateStatus"),button=panel.querySelector("#checkUpdates");
- let busy=false;
+ let busy=false,downloadUrl=null;
  const compare=(a,b)=>{const x=String(a).replace(/^v/,"").split(".").map(Number),y=String(b).replace(/^v/,"").split(".").map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d}return 0};
  async function check(){
   if(busy)return;busy=true;button.disabled=true;button.textContent="جاري الفحص...";
@@ -21,17 +21,17 @@ function setupAndroidUpdates(){
    if(!response.ok)throw new Error("Update server returned "+response.status);
    const release=await response.json(),latest=String(release.tag_name||"").replace(/^v/,"");
    if(!latest)throw new Error("Missing release version");
-   if(compare(latest,APP_VERSION)<=0){status.textContent="أنت تستخدم أحدث إصدار ("+APP_VERSION+").";button.textContent="فحص مرة أخرى";button.onclick=null;return}
+   if(compare(latest,APP_VERSION)<=0){downloadUrl=null;status.textContent="أنت تستخدم أحدث إصدار ("+APP_VERSION+").";button.textContent="فحص مرة أخرى";return}
    const apk=(release.assets||[]).find(a=>a.name==="Bulk-Logo-Studio-Android.apk");
    status.textContent="إصدار جديد متاح: "+latest+(release.name?" · "+release.name:"");
+   downloadUrl=apk?.browser_download_url||release.html_url;
    button.textContent="تحميل التحديث";
-   button.onclick=()=>{const url=apk?.browser_download_url||release.html_url;if(url)window.open(url,"_blank");};
    panel.classList.add("update-available");
    if(!apk)status.textContent+=" · افتح صفحة الإصدار لتنزيل APK.";
   }catch(err){status.textContent="لم نتمكن من فحص التحديثات. تحقق من الإنترنت وحاول مرة أخرى.";button.textContent="إعادة المحاولة";console.warn("Update check failed",err)}
   finally{busy=false;button.disabled=false}
  }
- button.addEventListener("click",check);
+ button.addEventListener("click",()=>{if(downloadUrl){window.open(downloadUrl,"_blank");return}check()});
  check();
 }
 
