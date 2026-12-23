@@ -17,9 +17,14 @@ function configureUpdates() {
   if (!app.isPackaged) return;
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.autoRunAppAfterInstall = true;
+  autoUpdater.allowDowngrade = false;
   autoUpdater.on("error", error => console.error("Auto update error:", error));
   autoUpdater.on("update-available", info => {
     console.log("Bulk Logo Studio update available:", info.version);
+  });
+  autoUpdater.on("update-not-available", info => {
+    console.log("Bulk Logo Studio is up to date:", info.version);
   });
   autoUpdater.on("update-downloaded", info => {
     dialog.showMessageBox({
@@ -30,9 +35,11 @@ function configureUpdates() {
       buttons: ["حسنًا"]
     });
   });
-  setTimeout(() => autoUpdater.checkForUpdates().catch(error => {
+  const check = () => autoUpdater.checkForUpdates().catch(error => {
     console.error("Could not check for updates:", error);
-  }), 5000);
+  });
+  setTimeout(check, 10000);
+  setInterval(check, 4 * 60 * 60 * 1000);
 }
 
 app.whenReady().then(() => {
