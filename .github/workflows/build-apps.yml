@@ -27,6 +27,8 @@ jobs:
           java-version: 21
       - name: Install dependencies
         run: npm install
+      - name: Validate application JavaScript
+        run: node --check assets/js/app.js
       - name: Prepare web assets
         run: npm run build:web
       - name: Generate Android project
