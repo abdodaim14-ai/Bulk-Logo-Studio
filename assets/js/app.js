@@ -230,9 +230,7 @@ function render(){
 function cleanFolderName(value){
  return String(value||"").trim().replace(/[\\/:*?"<>|]/g,"-").replace(/[. ]+$/,"").slice(0,80)||"Bulk-Logo-Studio-Images";
 }
-async function saveResultsToBrowserFolder(folderName){
- if(typeof window.showDirectoryPicker!=="function")return false;
- const parent=await window.showDirectoryPicker({id:"bulk-logo-studio-output",mode:"readwrite"});
+async function saveResultsToBrowserFolder(parent,folderName){
  const root=await parent.getDirectoryHandle(folderName,{create:true});
  for(const result of s.results){
   const parts=(result.path||result.name).split("/").filter(Boolean);
@@ -241,24 +239,30 @@ async function saveResultsToBrowserFolder(folderName){
   const handle=await dir.getFileHandle(parts[parts.length-1],{create:true});
   const writable=await handle.createWritable();await writable.write(result.blob);await writable.close();
  }
- return true;
 }
 $("download").onclick=async()=>{
  if(!s.results.length)return;
- const folderInput=prompt("اكتب اسم المجلد اللي هتتحفظ جواه الصور:","Bulk-Logo-Studio-Images");
- if(folderInput===null)return;
- const folderName=cleanFolderName(folderInput);
  const b=$("download");b.disabled=true;b.textContent="جاري حفظ المجلد...";
  try{
   if(window.bulkLogoDesktop?.saveFolder){
-   const files=[];for(const r of s.results)files.push({path:r.path||r.name,data:new Uint8Array(await r.blob.arrayBuffer())});
+   const folderInput=prompt("اكتب اسم المجلد اللي هتتحفظ جواه الصور:","Bulk-Logo-Studio-Images");
+   if(folderInput===null)return;
+   const folderName=cleanFolderName(folderInput),files=[];
+   for(const r of s.results)files.push({path:r.path||r.name,data:new Uint8Array(await r.blob.arrayBuffer())});
    const result=await window.bulkLogoDesktop.saveFolder(folderName,files);
    if(result?.canceled){status("تم إلغاء اختيار مكان الحفظ.");return}
    status("تم حفظ "+result.savedCount+" صورة داخل المجلد: "+folderName);
-  }else if(await saveResultsToBrowserFolder(folderName)){
+  }else if(typeof window.showDirectoryPicker==="function"){
+   const parent=await window.showDirectoryPicker({id:"bulk-logo-studio-output",mode:"readwrite"});
+   const folderInput=prompt("اكتب اسم المجلد اللي هتتحفظ جواه الصور:","Bulk-Logo-Studio-Images");
+   if(folderInput===null)return;
+   const folderName=cleanFolderName(folderInput);
+   await saveResultsToBrowserFolder(parent,folderName);
    status("تم حفظ "+s.results.length+" صورة داخل المجلد: "+folderName);
   }else{
-   status("المتصفح لا يدعم الحفظ داخل مجلد مباشرة. هننزّل الصور كملفات منفصلة، واستخدم Chrome أو Edge على الكمبيوتر لحفظها داخل مجلد واحد.");
+   const folderInput=prompt("اكتب اسمًا للمجموعة (سيتم تنزيل الصور منفصلة لأن المتصفح لا يدعم إنشاء مجلد):","Bulk-Logo-Studio-Images");
+   if(folderInput===null)return;
+   status("المتصفح لا يدعم الحفظ داخل مجلد مباشرة. هننزّل الصور كملفات منفصلة؛ استخدم Chrome أو Edge على الكمبيوتر لحفظها داخل مجلد واحد.");
    for(const r of s.results){const a=document.createElement("a");a.href=r.url;a.download=r.path||r.name;document.body.append(a);a.click();a.remove();await new Promise(resolve=>setTimeout(resolve,120))}
   }
  }catch(err){if(err?.name==="AbortError")status("تم إلغاء اختيار مجلد الحفظ.");else{console.error(err);status("تعذر حفظ المجلد: "+err.message)}}
