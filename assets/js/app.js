@@ -37,6 +37,7 @@ function setupAndroidUpdates(){
 
 const s={images:[],logo:null,logoURL:null,extraLogos:[],index:0,results:[],drag:false,offset:{x:0,y:0},v:{size:22,opacity:85,rotation:0,margin:3,x:97,y:97},text:{enabled:false,value:"",color:"#ffffff",size:4,opacity:85,x:50,y:94},export:{format:"auto",quality:94,prefix:"",suffix:"_watermarked"}};
 const canvas=$("preview"),ctx=canvas.getContext("2d");
+let previewRenderId=0;
 const extras=document.createElement("section");
 extras.className="panel logo-tools";
 extras.innerHTML='<div class="panelhead"><div><label>إضافات احترافية</label><h3>تحسين الشعار والإعدادات</h3></div></div><label class="tool-toggle"><input id="removeBlack" type="checkbox"><span><b>إزالة الخلفية السوداء من الشعار</b><small>استخدمها فقط لو ملف PNG فيه مربع أسود فعليًا.</small></span></label><div class="control"><div><strong>قوة إزالة الأسود</strong><output id="blackToleranceOut">35</output></div><input id="blackTolerance" type="range" min="5" max="120" value="35"></div><div class="advanced-grid"><section class="advanced-card"><b>علامات مائية إضافية</b><small>أضف أكتر من شعار في الصورة، واضبط مكان وحجم كل واحد.</small><label class="mini-upload">＋ إضافة شعارات<input id="extraLogos" type="file" accept="image/*,.png,.jpg,.jpeg,.webp" multiple></label><div id="extraLogoList" class="extra-logo-list"></div></section><section class="advanced-card"><label class="tool-toggle"><input id="textEnabled" type="checkbox"><span><b>علامة مائية نصية</b><small>اسمك أو اسم صفحتك أو حقوق الصورة.</small></span></label><input id="watermarkText" class="text-field" type="text" maxlength="80" placeholder="اكتب النص اللي يظهر على الصور"><div class="inline-fields"><label>اللون<input id="textColor" type="color" value="#ffffff"></label><label>الحجم <output id="textSizeOut">4%</output><input id="textSize" type="range" min="1" max="12" value="4"></label><label>الشفافية <output id="textOpacityOut">85%</output><input id="textOpacity" type="range" min="5" max="100" value="85"></label></div><div class="inline-fields"><label>أفقي <output id="textXOut">50%</output><input id="textX" type="range" min="0" max="100" value="50"></label><label>رأسي <output id="textYOut">94%</output><input id="textY" type="range" min="0" max="100" value="94"></label></div></section><section class="advanced-card"><b>جودة وتنسيق التصدير</b><small>اختار صيغة الصور وجودة الحفظ.</small><label>صيغة الملف<select id="outputFormat" class="text-field"><option value="auto">تلقائي حسب الصورة الأصلية</option><option value="png">PNG بجودة كاملة</option><option value="jpeg">JPG مضغوط</option><option value="webp">WEBP بحجم أقل</option></select></label><label>جودة JPG / WEBP <output id="qualityOut">94%</output><input id="quality" type="range" min="40" max="100" value="94"></label><div class="inline-fields"><label>بادئة الاسم<input id="filePrefix" class="text-field" type="text" placeholder="مثلاً Abdo_"></label><label>نهاية الاسم<input id="fileSuffix" class="text-field" type="text" value="_watermarked"></label></div></section><section class="advanced-card"><b>حفظ واسترجاع المشروع</b><small>احفظ إعداداتك والشعارات لاستخدامها مرة تانية.</small><div class="tool-actions"><button type="button" id="exportProject">حفظ المشروع JSON</button><button type="button" id="importProjectButton">فتح مشروع</button><input id="importProject" type="file" accept="application/json,.json" hidden></div></section></div><div class="tool-actions"><button type="button" id="savePreset">حفظ إعداداتي</button><button type="button" id="resetPreset">استعادة الافتراضي</button></div><p class="note" id="logoDiagnostic">ارفع الشعار لفحص قناة الشفافية.</p>';
@@ -116,8 +117,19 @@ async function draw(){
   const im=await load(item.url);
   // Keep the preview canvas at the source image's native pixel dimensions.
   // CSS scales it for display; the underlying pixels match the export renderer.
+  const renderId=++previewRenderId;
   canvas.width=im.naturalWidth;canvas.height=im.naturalHeight;
   await drawComposition(ctx,im);
+  const previewType=getOutputType(item);
+  if(previewType!=="image/png"){
+   const quality=Math.max(.4,Math.min(1,s.export.quality/100));
+   const encoded=await new Promise(resolve=>canvas.toBlob(resolve,previewType,quality));
+   if(encoded&&renderId===previewRenderId&&item===current()){
+    const previewUrl=objectURL(encoded);
+    try{const finalLook=await load(previewUrl);if(renderId===previewRenderId){ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(finalLook,0,0)}}finally{URL.revokeObjectURL(previewUrl)}
+   }
+  }
+  if(renderId!==previewRenderId)return;
   canvas.hidden=false;$("empty").hidden=true;$("tip").hidden=!s.logoURL;
   $("filename").textContent=item.file.name;$("counter").textContent=(s.index+1)+" / "+s.images.length;
   $("prev").disabled=s.index===0;$("next").disabled=s.index===s.images.length-1;
@@ -186,12 +198,15 @@ function point(e){const r=canvas.getBoundingClientRect();return{x:(e.clientX-r.l
 canvas.onpointerdown=e=>{if(!s.logoURL)return;s.drag=true;canvas.setPointerCapture(e.pointerId);const p=point(e);s.offset={x:p.x-canvas.width*s.v.x/100,y:p.y-canvas.height*s.v.y/100}};
 canvas.onpointermove=e=>{if(!s.drag)return;const p=point(e);s.v.x=Math.max(0,Math.min(100,(p.x-s.offset.x)/canvas.width*100));s.v.y=Math.max(0,Math.min(100,(p.y-s.offset.y)/canvas.height*100));$("x").value=s.v.x;$("y").value=s.v.y;$("xOut").textContent=Math.round(s.v.x)+"%";$("yOut").textContent=Math.round(s.v.y)+"%";draw()};
 canvas.onpointerup=canvas.onpointercancel=()=>s.drag=false;
+function getOutputType(item){
+ return s.export.format==="png"?"image/png":s.export.format==="jpeg"?"image/jpeg":s.export.format==="webp"?"image/webp":(item.file.type==="image/jpeg"||item.file.type==="image/jpg"?"image/jpeg":item.file.type==="image/webp"?"image/webp":"image/png");
+}
 async function make(item){
  const im=await load(item.url),c=document.createElement("canvas");
  c.width=im.naturalWidth;c.height=im.naturalHeight;
  const g=c.getContext("2d");
  await drawComposition(g,im);
- let type=s.export.format==="png"?"image/png":s.export.format==="jpeg"?"image/jpeg":s.export.format==="webp"?"image/webp":(item.file.type==="image/jpeg"||item.file.type==="image/jpg"?"image/jpeg":item.file.type==="image/webp"?"image/webp":"image/png");
+ const type=getOutputType(item);
  const quality=Math.max(.4,Math.min(1,s.export.quality/100)),blob=await new Promise(resolve=>c.toBlob(resolve,type,quality));if(!blob)throw new Error("تعذر تصدير الصورة");
  const ext=type==="image/jpeg"?"jpg":type==="image/webp"?"webp":"png",path=(item.relativePath||item.file.name),slash=path.lastIndexOf("/"),folder=slash>=0?path.slice(0,slash+1):"",name=s.export.prefix+baseName(item.file.name)+s.export.suffix+"."+ext;
  return{name,path:folder+name,blob,url:objectURL(blob)};
