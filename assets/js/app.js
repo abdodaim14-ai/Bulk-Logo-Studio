@@ -99,19 +99,25 @@ function summary(){
  $("apply").disabled=!(s.images.length&&s.logoURL);
  if(!s.images.length){$("counter").textContent="0 / 0";$("filename").textContent="لا توجد صورة محددة"}
 }
+async function drawComposition(g,im){
+ const w=im.naturalWidth,h=im.naturalHeight;
+ g.clearRect(0,0,w,h);g.drawImage(im,0,0,w,h);
+ if(s.logoURL){
+  const logo=await readLogo(),lw=logo.naturalWidth||logo.width,lh=logo.naturalHeight||logo.height,dw=w*s.v.size/100,dh=dw*lh/lw;
+  g.save();g.globalAlpha=s.v.opacity/100;g.translate(w*s.v.x/100,h*s.v.y/100);g.rotate(s.v.rotation*Math.PI/180);g.drawImage(logo,-dw/2,-dh/2,dw,dh);g.restore();
+ }
+ for(const layer of s.extraLogos){const li=layer.image,lw=li.naturalWidth||li.width,lh=li.naturalHeight||li.height,dw=w*layer.size/100,dh=dw*lh/lw;g.save();g.globalAlpha=layer.opacity/100;g.translate(w*layer.x/100,h*layer.y/100);g.rotate((layer.rotation||0)*Math.PI/180);g.drawImage(li,-dw/2,-dh/2,dw,dh);g.restore()}
+ drawTextWatermark(g,w,h);
+}
 async function draw(){
  const item=current();
  if(!item){canvas.hidden=true;$("empty").hidden=false;$("tip").hidden=true;return}
  try{
   const im=await load(item.url);
-  const scale=Math.min(Math.max(1,$("stage").clientWidth-24)/im.naturalWidth,Math.max(1,$("stage").clientHeight-24)/im.naturalHeight,1);
-  canvas.width=Math.max(1,Math.round(im.naturalWidth*scale));canvas.height=Math.max(1,Math.round(im.naturalHeight*scale));
-  ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(im,0,0,canvas.width,canvas.height);
-  if(s.logoURL){
-   const logo=await readLogo(),lw=logo.naturalWidth||logo.width,lh=logo.naturalHeight||logo.height,w=canvas.width*s.v.size/100,h=w*lh/lw;
-   ctx.save();ctx.globalAlpha=s.v.opacity/100;ctx.translate(canvas.width*s.v.x/100,canvas.height*s.v.y/100);ctx.rotate(s.v.rotation*Math.PI/180);ctx.drawImage(logo,-w/2,-h/2,w,h);ctx.restore();
-  }
-  for(const layer of s.extraLogos){const li=layer.image,lw=li.naturalWidth||li.width,lh=li.naturalHeight||li.height,dw=canvas.width*layer.size/100,dh=dw*lh/lw;ctx.save();ctx.globalAlpha=layer.opacity/100;ctx.translate(canvas.width*layer.x/100,canvas.height*layer.y/100);ctx.rotate((layer.rotation||0)*Math.PI/180);ctx.drawImage(li,-dw/2,-dh/2,dw,dh);ctx.restore()}drawTextWatermark(ctx,canvas.width,canvas.height);
+  // Keep the preview canvas at the source image's native pixel dimensions.
+  // CSS scales it for display; the underlying pixels match the export renderer.
+  canvas.width=im.naturalWidth;canvas.height=im.naturalHeight;
+  await drawComposition(ctx,im);
   canvas.hidden=false;$("empty").hidden=true;$("tip").hidden=!s.logoURL;
   $("filename").textContent=item.file.name;$("counter").textContent=(s.index+1)+" / "+s.images.length;
   $("prev").disabled=s.index===0;$("next").disabled=s.index===s.images.length-1;
@@ -181,11 +187,10 @@ canvas.onpointerdown=e=>{if(!s.logoURL)return;s.drag=true;canvas.setPointerCaptu
 canvas.onpointermove=e=>{if(!s.drag)return;const p=point(e);s.v.x=Math.max(0,Math.min(100,(p.x-s.offset.x)/canvas.width*100));s.v.y=Math.max(0,Math.min(100,(p.y-s.offset.y)/canvas.height*100));$("x").value=s.v.x;$("y").value=s.v.y;$("xOut").textContent=Math.round(s.v.x)+"%";$("yOut").textContent=Math.round(s.v.y)+"%";draw()};
 canvas.onpointerup=canvas.onpointercancel=()=>s.drag=false;
 async function make(item){
- const im=await load(item.url),logo=await readLogo(),logoW=logo.naturalWidth||logo.width,logoH=logo.naturalHeight||logo.height,c=document.createElement("canvas");
+ const im=await load(item.url),c=document.createElement("canvas");
  c.width=im.naturalWidth;c.height=im.naturalHeight;
- const g=c.getContext("2d"),w=c.width*s.v.size/100,h=w*logoH/logoW;
- g.drawImage(im,0,0);g.save();g.globalAlpha=s.v.opacity/100;g.translate(c.width*s.v.x/100,c.height*s.v.y/100);g.rotate(s.v.rotation*Math.PI/180);g.drawImage(logo,-w/2,-h/2,w,h);g.restore();
- for(const layer of s.extraLogos){const li=layer.image,lw=li.naturalWidth||li.width,lh=li.naturalHeight||li.height,dw=c.width*layer.size/100,dh=dw*lh/lw;g.save();g.globalAlpha=layer.opacity/100;g.translate(c.width*layer.x/100,c.height*layer.y/100);g.rotate((layer.rotation||0)*Math.PI/180);g.drawImage(li,-dw/2,-dh/2,dw,dh);g.restore()}drawTextWatermark(g,c.width,c.height);
+ const g=c.getContext("2d");
+ await drawComposition(g,im);
  let type=s.export.format==="png"?"image/png":s.export.format==="jpeg"?"image/jpeg":s.export.format==="webp"?"image/webp":(item.file.type==="image/jpeg"||item.file.type==="image/jpg"?"image/jpeg":item.file.type==="image/webp"?"image/webp":"image/png");
  const quality=Math.max(.4,Math.min(1,s.export.quality/100)),blob=await new Promise(resolve=>c.toBlob(resolve,type,quality));if(!blob)throw new Error("تعذر تصدير الصورة");
  const ext=type==="image/jpeg"?"jpg":type==="image/webp"?"webp":"png",path=(item.relativePath||item.file.name),slash=path.lastIndexOf("/"),folder=slash>=0?path.slice(0,slash+1):"",name=s.export.prefix+baseName(item.file.name)+s.export.suffix+"."+ext;
@@ -207,12 +212,41 @@ function render(){
  s.results.forEach(r=>{const d=document.createElement("div");d.className="thumb";const im=document.createElement("img");im.src=r.url;const name=document.createElement("span");name.textContent=r.name;d.append(im,name);$("thumbs").append(d)});
  $("resultCount").textContent=s.results.length+" / "+s.images.length+" جاهز";$("download").disabled=!s.results.length;
 }
+function cleanFolderName(value){
+ return String(value||"").trim().replace(/[\\/:*?"<>|]/g,"-").replace(/[. ]+$/,"").slice(0,80)||"Bulk-Logo-Studio-Images";
+}
+async function saveResultsToBrowserFolder(folderName){
+ if(typeof window.showDirectoryPicker!=="function")return false;
+ const parent=await window.showDirectoryPicker({id:"bulk-logo-studio-output",mode:"readwrite"});
+ const root=await parent.getDirectoryHandle(folderName,{create:true});
+ for(const result of s.results){
+  const parts=(result.path||result.name).split("/").filter(Boolean);
+  let dir=root;
+  for(const part of parts.slice(0,-1))dir=await dir.getDirectoryHandle(part,{create:true});
+  const handle=await dir.getFileHandle(parts[parts.length-1],{create:true});
+  const writable=await handle.createWritable();await writable.write(result.blob);await writable.close();
+ }
+ return true;
+}
 $("download").onclick=async()=>{
- if(!window.JSZip){alert("مكتبة إنشاء ZIP لم يتم تحميلها. أعد تحميل الصفحة.");return}
- const b=$("download");b.disabled=true;b.textContent="جاري إنشاء ZIP...";
- try{const z=new JSZip();s.results.forEach(r=>z.file(r.path||r.name,r.blob));const blob=await z.generateAsync({type:"blob",compression:"DEFLATE"}),u=objectURL(blob),a=document.createElement("a");a.href=u;a.download="Bulk-Logo-Studio-Images.zip";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000)}
- catch(err){console.error(err);alert("حصل خطأ أثناء إنشاء ملف الصور: "+err.message)}
- b.disabled=!s.results.length;b.textContent="↓　تنزيل كل الصور ZIP";
+ if(!s.results.length)return;
+ const folderName=cleanFolderName(prompt("اكتب اسم المجلد اللي هتتحفظ جواه الصور:","Bulk-Logo-Studio-Images"));
+ if(!folderName)return;
+ const b=$("download");b.disabled=true;b.textContent="جاري حفظ المجلد...";
+ try{
+  if(window.bulkLogoDesktop?.saveFolder){
+   const files=[];for(const r of s.results)files.push({path:r.path||r.name,data:new Uint8Array(await r.blob.arrayBuffer())});
+   const result=await window.bulkLogoDesktop.saveFolder(folderName,files);
+   if(result?.canceled){status("تم إلغاء اختيار مكان الحفظ.");return}
+   status("تم حفظ "+result.savedCount+" صورة داخل المجلد: "+folderName);
+  }else if(await saveResultsToBrowserFolder(folderName)){
+   status("تم حفظ "+s.results.length+" صورة داخل المجلد: "+folderName);
+  }else{
+   status("المتصفح لا يدعم الحفظ داخل مجلد مباشرة. هننزّل الصور كملفات منفصلة، واستخدم Chrome أو Edge على الكمبيوتر لحفظها داخل مجلد واحد.");
+   for(const r of s.results){const a=document.createElement("a");a.href=r.url;a.download=r.path||r.name;document.body.append(a);a.click();a.remove();await new Promise(resolve=>setTimeout(resolve,120))}
+  }
+ }catch(err){if(err?.name==="AbortError")status("تم إلغاء اختيار مجلد الحفظ.");else{console.error(err);status("تعذر حفظ المجلد: "+err.message)}}
+ finally{b.disabled=!s.results.length;b.textContent="↓　تنزيل الصور داخل مجلد"}
 };
 window.addEventListener("resize",draw);
 sync();syncAdvanced();summary();render();setupAndroidUpdates();
