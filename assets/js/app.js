@@ -230,8 +230,9 @@ async function saveResultsToBrowserFolder(folderName){
 }
 $("download").onclick=async()=>{
  if(!s.results.length)return;
- const folderName=cleanFolderName(prompt("اكتب اسم المجلد اللي هتتحفظ جواه الصور:","Bulk-Logo-Studio-Images"));
- if(!folderName)return;
+ const folderInput=prompt("اكتب اسم المجلد اللي هتتحفظ جواه الصور:","Bulk-Logo-Studio-Images");
+ if(folderInput===null)return;
+ const folderName=cleanFolderName(folderInput);
  const b=$("download");b.disabled=true;b.textContent="جاري حفظ المجلد...";
  try{
   if(window.bulkLogoDesktop?.saveFolder){
